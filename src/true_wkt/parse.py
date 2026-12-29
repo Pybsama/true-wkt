@@ -223,6 +223,9 @@ class _Build(Transformer[Token, Geometry]):
     def coords(self, *coords: Coordinate) -> tuple[Coordinate, ...]:
         return coords
 
+    def points(self, *points: Coordinate | None) -> tuple[Coordinate | None, ...]:
+        return points
+
     def rings(
         self, *rings: tuple[Coordinate, ...]
     ) -> tuple[tuple[Coordinate, ...], ...]:
@@ -245,9 +248,11 @@ class _Build(Transformer[Token, Geometry]):
         return LineString(dim=_dimension(tag, _first(body)), coordinates=body or ())
 
     def multipoint(
-        self, tag: Dim | None, body: tuple[Coordinate, ...] | None
+        self, tag: Dim | None, body: tuple[Coordinate | None, ...] | None
     ) -> MultiPoint:
-        return MultiPoint(dim=_dimension(tag, _first(body)), coordinates=body or ())
+        points = body or ()
+        sample = next((point for point in points if point is not None), None)
+        return MultiPoint(dim=_dimension(tag, sample), coordinates=points)
 
     def polygon(
         self, tag: Dim | None, body: tuple[tuple[Coordinate, ...], ...] | None
@@ -389,8 +394,11 @@ def _own_coordinates(geometry: Geometry) -> tuple[Coordinate, ...]:
         case Point(coordinate=coordinate):
             return (coordinate,) if coordinate is not None else ()
 
-        case LineString(coordinates=coordinates) | MultiPoint(coordinates=coordinates):
+        case LineString(coordinates=coordinates):
             return coordinates
+
+        case MultiPoint(coordinates=points):
+            return tuple(point for point in points if point is not None)
 
         case Polygon(rings=rings):
             return tuple(c for ring in rings for c in ring)

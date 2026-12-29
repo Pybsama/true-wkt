@@ -42,6 +42,7 @@ build-backend = "uv_build"
 dev = [
     "basedpyright>=1.40.2",
     "coverage>=7.17.5",
+    "hypothesis>=6.177.1",
     "interegular>=0.3.3",
     "mypy>=2.4.1",
     "prek>=0.5.11",

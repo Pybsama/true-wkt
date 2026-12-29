@@ -61,12 +61,15 @@ them:
 | Four ordinates without a tag, which is not in the BNF | accepted by default, which is a known defect, and read as `ZM` |
 | A collection without a tag whose members have one, e.g., `GEOMETRYCOLLECTION(POINT Z (1 2 3))`, which is not in the BNF | accepted by default, which is a known defect, and read as if the collection had the same tag |
 | Parenthesized `MULTIPOINT((0 0), (1 1))`, the only form in Section 7.2.2 | accepted |
+| An empty point in `MULTIPOINT(EMPTY, (1 1))` | read as `None` in its position |
 | Bare `MULTIPOINT(0 0, 1 1)`, which is not in the BNF | accepted by default, which is a known defect |
 | A multipoint that mixes the two forms | refused |
 | A signed numeric literal with an exponent (Section 7.2.1) | accepted |
 
-Section 7.2.2 builds `<multipoint text>` from `<point text>`, which has parentheses of
-its own, so the BNF has only the parenthesized form. true-wkt also accepts the bare
+Section 7.2.2 builds `<multipoint text>` from `<point text>`: each member is either
+`EMPTY` or a point in parentheses. `MULTIPOINT EMPTY` has no members, while
+`MULTIPOINT(EMPTY)` has one empty point. Without a tag, the first nonempty point
+determines the dimension, or XY if all points are empty. true-wkt also accepts the bare
 form, because much existing text uses it. GEOS wrote it before 3.12.0, and PostGIS
 before 3.3.0. OGC's own earlier standards, 99-049 and 05-126, give
 `MULTIPOINT (10 10, 20 20)` as an example, although their BNF does not have that form
@@ -244,7 +247,6 @@ true-wkt and JTS differ on these texts:
 | `POINT(NaN NaN)`, `POINT(-Inf 0)` | accepted, and documented | refused by default, and accepted with `decimal_or_non_finite` |
 | `POINT(1d 2)`, `POINT(0x1p3 0)` | accepted, because its number is "a Java-style floating-point number", which can have a type suffix or be hexadecimal | refused, because a `<signed numeric literal>` can do neither |
 | `LINEARRING(0 0, 1 0, 1 1, 0 0)` | accepted as a documented non-standard tag | refused |
-| `MULTIPOINT(EMPTY, (1 1))` | accepted, because its `CoordinateSingleton` can be `EMPTY` | refused |
 | `POINT(1 2)` with a control character, e.g., a vertical tab, in place of the space | accepted, because every character from 0 to the space is whitespace | refused, unless the character is a tab, form feed, carriage return, or line feed |
 | `POINT(1_000 0)` | refused in the middle of the ordinate, because `_` is not part of a word | refused, with the whole ordinate quoted |
 
@@ -299,8 +301,6 @@ refuses `POINT(. 0)` and accepts `POINT(1. 0)` and `POINT(.5 0)`.
   tag. It should refuse all three unless the caller asks for them, as it does for `nan`.
   The geometry does not show which form the text used, so a caller cannot refuse them
   afterward.
-* **`EMPTY` as a member of a multipoint.** The BNF accepts `EMPTY` in place of any
-  point of a multipoint, e.g., `MULTIPOINT(EMPTY, (1 1))`. true-wkt refuses it.
 * **Deeply nested collections.** `parse()` raises a `RecursionError` for a collection
   that is nested too deeply, e.g., 1,000 levels, although the BNF does not limit the
   depth.
