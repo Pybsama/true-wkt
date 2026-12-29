@@ -118,11 +118,12 @@ class MultiPoint:
     dim
         Which ordinates each coordinate contains.
     coordinates
-        The locations in order, or an empty tuple for `MULTIPOINT EMPTY`.
+        The locations in order, with `None` for each empty point. For example,
+        `MULTIPOINT(EMPTY)` has one member, whereas `MULTIPOINT EMPTY` has none.
     """
 
     dim: Dim
-    coordinates: tuple[Coordinate, ...]
+    coordinates: tuple[Coordinate | None, ...]
 
 
 @dataclass(frozen=True)

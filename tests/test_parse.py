@@ -10,8 +10,11 @@ from typing import TYPE_CHECKING
 
 import lark
 import pytest
+from hypothesis import given
+from hypothesis import strategies as st
 
 from true_wkt.model import (
+    ORDINATES,
     TIN,
     Dim,
     Geometry,
@@ -293,6 +296,46 @@ def test_accepts_both_multipoint_forms(wkt: str) -> None:
     assert parsed.coordinates == ((0.0, 0.0), (1.0, 1.0))
 
 
+def test_empty_multipoint_members() -> None:
+    """Keep empty members in place and infer the dimension from a nonempty point.
+
+    An empty point has no ordinates, but it still counts as a member.
+    """
+    assert parse("MULTIPOINT(EMPTY)") == MultiPoint(Dim.XY, (None,))
+    assert parse("MULTIPOINT M (EMPTY, EMPTY)") == MultiPoint(Dim.XYM, (None, None))
+    assert parse("MULTIPOINT(EMPTY, (1 2 3), EMPTY)") == MultiPoint(
+        Dim.XYZ, (None, (1, 2, 3), None)
+    )
+
+
+@pytest.mark.parametrize(
+    ("tag", "dim"),
+    [
+        ("", Dim.XY),
+        ("", Dim.XYZ),
+        ("", Dim.XYZM),
+        (" Z", Dim.XYZ),
+        (" M", Dim.XYM),
+        (" ZM", Dim.XYZM),
+    ],
+)
+@given(data=st.data())
+def test_multipoint_round_trip(tag: str, dim: Dim, data: st.DataObject) -> None:
+    """Reading a multipoint back preserves the order of its points, even empty ones."""
+    size = ORDINATES[dim]
+    point = st.lists(st.integers(-100, 100), min_size=size, max_size=size).map(tuple)
+    members = tuple(data.draw(st.lists(st.none() | point, min_size=1, max_size=8)))
+    # Without a tag or any coordinates the only recoverable dimension is XY.
+    if not tag and all(p is None for p in members):
+        dim = Dim.XY
+    expected = MultiPoint(dim, members)
+    body = ", ".join(
+        "EMPTY" if p is None else f"({' '.join(map(str, p))})"
+        for p in expected.coordinates
+    )
+    assert parse(f"MULTIPOINT{tag}({body})") == expected
+
+
 @pytest.mark.parametrize(
     ("wkt", "expected"),
     [
@@ -314,6 +357,10 @@ def test_rejects_a_multipoint_that_mixes_forms(wkt: str, expected: SyntaxFault) 
     [
         (
             "MULTIPOINT(0 0, 1 1 1)",
+            "every coordinate must carry 2 ordinates for XY; coordinate 1 carries 3.",
+        ),
+        (
+            "MULTIPOINT(EMPTY, (0 0), EMPTY, (1 1 1))",
             "every coordinate must carry 2 ordinates for XY; coordinate 1 carries 3.",
         ),
         (
@@ -367,6 +414,7 @@ def test_rejects_a_multipoint_that_mixes_forms(wkt: str, expected: SyntaxFault) 
     ],
     ids=[
         "multipoint",
+        "multipoint-with-empty-members",
         "tagged-linestring",
         "polygon-ring",
         "collection-member",
@@ -567,14 +615,10 @@ def test_refuses_a_comma_as_a_decimal_point() -> None:
     assert parse("POINT(1,5 2,5)") == expected
 
 
-def test_refuses_an_empty_member() -> None:
-    """The parser refuses an empty member, which the standard's BNF accepts.
-
-    `docs/conformance.md` lists this as a known defect, so the test does not check what
-    the fault says. When this fails because the parser reads the member, replace this
-    test with one that checks the geometry, and update `docs/conformance.md`.
-    """
-    assert isinstance(parse("MULTIPOINT(EMPTY, (1 1))"), SyntaxFault)
+def test_empty_point_before_or_after_a_location() -> None:
+    """Read EMPTY as a whole point, not an ordinate or a reason to drop the point."""
+    assert parse("MULTIPOINT(EMPTY, (1 1))") == MultiPoint(Dim.XY, (None, (1, 1)))
+    assert parse("MULTIPOINT((1 1), EMPTY)") == MultiPoint(Dim.XY, ((1, 1), None))
 
 
 @pytest.mark.parametrize(

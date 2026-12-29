@@ -22,7 +22,7 @@
 //
 //   - `?` before a rule's name, e.g., `?ring`, passes on the rule's value without
 //     calling a method, when the rule has exactly one value.
-//   - `->` after a rule's text, e.g., `-> coords`, calls the method with that name.
+//   - `->` after a rule's text, e.g., `-> zm`, calls the method with that name.
 
 ?geometry: point | linestring | polygon | multipoint | multilinestring
          | multipolygon | geometrycollection | triangle | polyhedralsurface | tin
@@ -60,12 +60,10 @@ rings: _list{ring}
 surfaces: _list{surface}
 geometries: _list{geometry}
 
-// Section 7.2.2 has only the parenthesized form, because <multipoint text> is built
-// from <point text>, which has parentheses of its own. GEOS and PostGIS also read the
-// bare form. A list cannot mix the two, because each form has a rule of its own.
-?points: _list{_paren_point} -> coords
-       | _list{coord} -> coords
-_paren_point: "(" coord ")"
+// Section 7.2.2 builds <multipoint text> from <point text>: EMPTY or a coordinate
+// in parentheses. Keep the alternative bare form separate so the two cannot mix.
+points: _list{_point_text} | _list{coord}
+_point_text: empty | "(" coord ")"
 
 // The whitespace here is what WS matches. Any other whitespace, e.g., a no-break space,
 // becomes part of a token, so that a fault can quote it.
